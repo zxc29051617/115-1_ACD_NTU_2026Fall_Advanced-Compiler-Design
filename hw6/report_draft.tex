@@ -1,0 +1,518 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage{graphicx}
+\usepackage{listings}
+\lstset{basicstyle=\ttfamily\footnotesize,breaklines=true,
+  columns=fullflexible,keepspaces=true,showstringspaces=false,
+  frame=single,aboveskip=6pt,belowskip=6pt}
+\newcommand{\code}[1]{\texttt{#1}}
+\title{Operand-Level Melding of Symmetric LLVM Branches}
+\author{\IEEEauthorblockN{Hsien-Ting Wang}
+  \IEEEauthorblockA{Graduate Institute of Biomedical Electronics and Bioinformatics\\
+  National Taiwan University\\
+  CSIE 5054 --- Advanced Compiler Design, Student ID r13945041\\
+  5 December 2026}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This report describes a restricted LLVM optimization pass inspired by
+operand-level instruction melding in MERIT. The implementation merges
+positionally aligned scalar operations in two arms of a diamond, using one
+frozen condition to select their operands. Its scope covers a subset of the
+published method. The pass was built and tested against both a local
+LLVM 18.1.3 toolchain and the official HW6 v2 course Docker image
+(LLVM/Clang 23.1.6), passing all 23 correctness test groups and 40,000
+differential executions in both environments. Two array kernels are
+evaluated under three branch distributions and two compilation profiles,
+with 21 paired trials per configuration measured inside the official
+Docker image. With standard middle-end optimizations omitted, random
+branch patterns improve by median paired runtime ratios of 3.124 and 1.006
+for the two kernels, while predictable and alternating patterns regress
+for both. Placing the pass before the full O2 pipeline leaves one
+kernel's variants byte-identical (a noise-only control), while the other
+shows a statistically significant $1.411\times$ improvement under random
+branching and comparable regressions under predictable and alternating
+branching.
+\end{abstract}
+
+\begin{IEEEkeywords}
+LLVM, branch elimination, instruction melding, compiler optimization
+\end{IEEEkeywords}
+
+\section{Objective and Scope}
+The HW6 objective is to implement an LLVM optimization, justify preservation
+of program behavior, and evaluate its effects using reproducible experiments
+on ws1 or, as permitted by the updated (v2) specification, the official
+course Docker image on another machine. MERIT aligns operations from
+divergent control-flow paths and melds them using guarded
+operands~\cite{merit}. This project adopts operand-level selection for a
+smaller, explicitly defined class of scalar diamonds.
+
+Consider a conditional expression whose alternatives are \code{p[i] * a}
+and \code{q[j] * b}. Its two paths contain corresponding address computation,
+load, and multiplication operations. The proposed transformation selects the
+base pointer, index, and multiplier, then performs one instance of each
+operation. Selecting the pointer before loading allows an inactive pointer
+to be invalid without evaluating a load through it. The pass implements its
+own matching and transformation logic using LLVM core APIs.
+
+The current prototype uses positional correspondence and a structural
+acceptance rule. Sequence alignment, insertion of extra instructions, and
+profile-guided selection from the broader MERIT design remain outside this
+implementation's coverage. The evaluation concerns this prototype and its
+two kernels, with the publication serving as methodological background.
+
+\section{Algorithm and Implementation}
+\subsection{Candidate Recognition}
+The function pass, registered as \code{merit} with the New Pass Manager,
+recognizes a conditional head block whose two distinct successors are
+single-entry blocks. Each arm must end with an unconditional branch to the
+same join, which must have exactly these two predecessors. Address-taken
+arms, exception-handling pads, and a join dominating the head are rejected.
+Each arm contains between one and 32 non-terminator instructions.
+
+At each position, the two instructions must agree in opcode, result type,
+operand count, and corresponding operand types. Supported results are scalar
+integers and pointers. Supported operations are integer binary operations,
+ordinary loads, GEPs, integer truncation and extensions, integer comparisons,
+and scalar-condition selects. Comparisons require equal predicates. GEPs
+require equal source element types and identical constant struct-member
+indices. Floating-point and vector operations, calls, stores, atomic and
+volatile loads, and unsupported instructions cause rejection.
+
+Two maps associate arm-local instructions with their positions. A pair of
+internal operands must refer to the same earlier position in the respective
+arms. Other operands must be available at the head's branch according to
+dominance. An arm-produced value may be used only in its own arm or by a
+join PHI on that arm's incoming edge. Each join PHI must have two incoming
+values of a supported scalar type. These checks finish before the CFG changes.
+
+\subsection{Transformation}
+The pass inserts a single \code{freeze} of the original condition at the head.
+A value map associates both instructions at each matched position with their
+new shared result. Equal mapped operands are reused directly. Differing
+external operands are selected with the frozen condition. A cache reuses
+selections of the same operand pair. A simplified example is shown below,
+where arithmetic uses unsigned modulo-$2^{64}$ semantics.
+
+\begin{lstlisting}
+// Original conditional computation
+if (cond) result = p[i] * a;
+else      result = q[j] * b;
+
+// Operand selection represented in LLVM IR
+c      = freeze(cond);
+base   = select(c, p, q);
+index  = select(c, i, j);
+factor = select(c, a, b);
+result = load(base + index) * factor;
+\end{lstlisting}
+
+The listing is pseudocode using LLVM IR operations.
+After constructing the shared sequence, the pass replaces each join PHI
+with the selected mapped value, connects the head directly to the join, and
+deletes the arms. It rebuilds the dominator tree after each successful merge
+and restarts its scan. Changes invalidate the function analyses.
+
+New operations omit path-specific arithmetic flags, GEP flags, and memory
+metadata. Merged loads use the smaller of the two original alignments.
+This avoids imposing a guarantee established by only one original path.
+The plugin itself invokes no existing optimization pass.
+
+\subsection{Cost and Complexity}
+The present acceptance rule uses structural legality and the 32-instruction
+limit. It has no measured profitability model, so an accepted transformation
+can increase execution time. Operand selections add work and can expose
+different instruction-selection opportunities.
+
+For a candidate, positional matching and rewriting are linear in the
+instructions, operands, uses, and PHI entries actually inspected, apart from
+the costs of dominance queries and hash-map operations. The complete pass
+also restarts scans and rebuilds the dominator tree. If $M$ diamonds are
+merged, its work is described by
+\[
+  T = \sum_{t=0}^{M} C_{\mathrm{scan}}(F_t)
+      + \sum_{t=0}^{M} C_{\mathrm{dom}}(F_t),
+\]
+where each scan includes candidate checks and any rewrite in that round.
+This implementation therefore provides no linear-time guarantee for the
+whole function. Function analysis and the transient candidate maps determine
+its auxiliary space. Every merge deletes two blocks, which bounds the
+number of successful iterations and establishes termination.
+
+\subsection{Relation to Existing LLVM Transformations}
+The transformation implemented here is a restricted form of what is often
+called \emph{if-conversion}: replacing a short conditional diamond with
+straight-line code that uses \code{select} to choose a result, leaving a
+single control-flow path. Two existing LLVM components address a related
+problem. In the middle end, \code{SimplifyCFGPass} can fold a two-entry-PHI
+diamond into a \code{select} when it speculatively executes a single,
+provably side-effect-free instruction from one arm
+(\code{SimplifyCFGOpt::SpeculativelyExecuteBB}); it does not align or meld
+sequences of several corresponding instructions across both arms. In the
+back end, the target-specific \code{IfConverter} machine pass predicates
+short basic blocks into conditional-move or predicated instructions after
+instruction selection, operating on machine instructions rather than LLVM
+IR. This project's pass neither calls, copies, nor is implemented in terms
+of either component: it is a new, independently written New Pass Manager
+\code{FunctionPass} performing its own diamond recognition, positional
+dependency checking, and IR rewriting using only general-purpose LLVM IR
+APIs (\code{DominatorTree}, \code{IRBuilder}, and ordinary instruction and
+CFG utilities). No existing optimization pass is invoked from within this
+pass, and no attributes, metadata, or flags are changed to let a later pass
+perform the transformation instead.
+
+\section{Correctness Argument and Tests}
+\subsection{Preservation on Defined Executions}
+Fix a defined execution of the source program and its selected arm. At the
+first matched position, each external operand is selected from that arm or
+is shared by both arms. Assume that shared results at all earlier positions
+equal their counterparts on the selected path. The positional dependency
+check then ensures that every internal operand at the next position has
+the required value. Executing the same operation preserves its result.
+This gives an induction over the matched sequence.
+
+For ordinary loads, the induction preserves the selected address and the
+order of memory reads. Exactly the selected path's corresponding load is
+performed. Unsupported side effects and synchronization operations are
+rejected. At the join, replacing each PHI selects its value from the same
+path. Dominance checks ensure the new operands are available, and all uses
+of deleted arm instructions are accounted for by the local-use checks and
+PHI replacements. The rewrite therefore preserves the defined execution's
+observable behavior.
+
+LLVM's poison and undefined-value rules require refinement reasoning beyond
+ordinary integer algebra~\cite{langref}. A single frozen condition supplies a
+consistent choice to every inserted select. A defined source execution with
+a concrete condition retains that condition. Source branch executions with
+poison or undef conditions already have undefined behavior under LLVM's
+poison/undef rules~\cite{langref}. Removing \code{nsw}, \code{nuw},
+\code{exact}, and \code{inbounds} constraints can make previously poisoned
+results defined, which follows the permitted refinement direction. Inactive
+operands may contain poison without being chosen by a select. This argument
+applies to the supported operations and preconditions described above.
+
+\subsection{Executed Validation}
+The C++ plugin was built and executed against two independent LLVM/Clang
+toolchains: a local development installation (18.1.3, Ubuntu-based Docker
+on WSL2) and the official HW6 v2 course Docker image
+(\texttt{ghcr.io/ntu-advanced-compiler/acd-hw6:2026}, LLVM/Clang 23.1.6).
+Both recorded test runs passed all 23 groups. Seven positive IR functions
+cover array loads, division, multiple PHIs, differing arithmetic flags,
+integer casts and comparisons, different PHI values, and matching struct
+members. Thirteen negative functions cover unsupported control flow, shared
+arms, different struct members, vectors, volatile and atomic accesses,
+stores, calls, and mismatched opcodes, lengths, dependencies, predicates,
+or join predecessors.
+
+The runner uses \code{-verify-each}, verifies expected structural changes,
+and checks idempotence by applying the pass twice. It also checks conservative
+load alignment and removal of a path-specific \code{nsw} flag. Compiled
+baseline and transformed functions pass 20,000 array cases and 20,000
+division cases against an independent C expectation, under both toolchains.
+Tests include extreme unsigned factors, inactive null pointers, and zero
+divisors confined to the inactive path. These finite tests support the
+implementation argument, while formal solver validation and exhaustive
+semantic coverage remain future work.
+
+\section{Experimental Method}
+\subsection{Workloads and Environment}
+The \emph{simple} kernel accumulates
+\code{choices[i] ? p[i]*3 : q[i]*5}. The \emph{reverse} kernel uses
+\code{q[n-1-i]} in the false arm. Each accumulates unsigned 64-bit values.
+Both run on arrays of length 65,536 under random, predictable, and alternating
+choices. Predictable choices are all true. Alternating choices use
+\code{i \& 1}. Random choices and array elements use the fixed xorshift seed
+\code{0x123456789abcdef}. The same arrays and choices are regenerated for
+each corresponding baseline and transformed execution.
+
+The measurements reported in \S V were obtained inside the official HW6 v2
+course Docker image, \texttt{ghcr.io/ntu-advanced-compiler/acd-hw6:2026}
+(built 2026-11-30), run with a bind mount as in spec v2~\S2.4.1. The image
+reports LLVM/Clang 23.1.6, a non-root \code{student} user, and native
+(non-emulated) \code{x86\_64} execution. The container ran under WSL2 on
+an AMD Ryzen 9 7940H machine; Fig.~\ref{fig:env} reproduces the full
+environment report. Measurements were made on 4 December 2026 (UTC).
+\S VI reports earlier local LLVM 18.1.3 measurements from 13 November
+2026, made under the same host before the official image was available.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/env_screenshot.png}
+\caption{Environment-check output captured inside the official course Docker
+image, as required by spec v2~\S2.4.1. Host machine: ASUS TUF Gaming A15
+(FA507XV), Windows 11 Pro, on AC power.}
+\label{fig:env}
+\end{figure}
+
+\subsection{Compilation Profiles}
+Two comparisons answer distinct experimental questions. The standalone
+profile uses \code{verify} for baseline IR and \code{merit} for transformed
+IR, measuring the isolated transformation with standard middle-end
+optimization omitted. The O2 profile compares \code{default<O2>} against
+\code{function(merit),default<O2>}, measuring the pass's incremental effect
+before the full O2 pipeline.
+
+Both variants of each comparison use the same backend command
+\code{clang -O2 -Xclang -disable-llvm-passes}. The C harness is compiled
+with \code{-O2}. Consequently, the standalone profile retains backend
+optimization. Generated IR, assembly, objects, executable hashes, and raw
+measurements are retained to distinguish pass effects from downstream
+canonicalization.
+
+\subsection{Timing and Statistical Summary}
+The harness checks the result against an independent C computation and
+warms the working set before timing. It measures repeated calls to the
+kernel using \code{CLOCK\_MONOTONIC}, then verifies the accumulated checksum.
+For each kernel and distribution, calibration chooses one repeat count
+shared by both variants. It starts at 500 repetitions and targets at least
+0.2 seconds for the faster variant, with at most three calibration rounds.
+Every reported configuration met its calibration target.
+
+Each configuration reported in \S V has 21 timed pairs, following the
+measurement protocol recommended in spec v2~\S2.3.3 (\S VI's historical
+configurations used 11). Within each pair, execution order is shuffled
+using a fixed Python random seed of 6. For pair $k$, define
+\[
+  r_k = t_{\mathrm{baseline},k}/t_{\mathrm{melded},k},
+  \qquad R = \operatorname{median}_{k=1}^{21} r_k.
+\]
+Tables report this median of paired ratios. A value above one indicates
+faster transformed execution. A percentile bootstrap resamples the 21
+ratios 10,000 times with seed 6 and estimates a 95\% interval for their
+median. The interval describes variability within these timed runs. It does
+not establish generality across inputs or machines. Compile-process times
+are single observations including startup and provide only descriptive data
+about those executions.
+
+\section{Official Results and Analysis}
+This section reports the measurements obtained inside the official course
+Docker image described in \S IV-A, using 21 paired trials per configuration
+as recommended by spec v2~\S2.3.3. \S VI additionally retains earlier local
+LLVM 18.1.3 development measurements for continuity with the project's
+development history (recorded in \texttt{README.md} and
+\texttt{validation.json}).
+
+\subsection{Standalone Transformation}
+Table~\ref{tab:standalone} includes all six standalone configurations.
+Random branch patterns improve substantially for the simple kernel
+($3.124\times$, interval entirely above one). The reverse kernel's
+random-input interval contains one ($[0.996, 1.025]$), so no significant
+standalone effect is established for that case under this toolchain. All
+four predictable or alternating configurations regress, with intervals
+entirely below one. As with the earlier local measurements in \S VI-A, the
+current structural acceptance rule does not reliably identify profitable
+cases on its own; its benefit depends on how unpredictable the branch is
+at runtime.
+
+\begin{table}[t]
+\centering
+\caption{Official standalone profile (LLVM/Clang 23.1.6, official course
+Docker image), 21 paired trials per row. Ratios are baseline time divided
+by transformed time.}
+\label{tab:standalone}
+\small
+\begin{tabular}{llrr}
+\toprule
+Kernel & Choices & \shortstack{Median\\ratio} & \shortstack{Bootstrap 95\%\\interval}\\
+\midrule
+Simple & Random      & 3.124 & [2.783, 3.506]\\
+Simple & Predictable & 0.815 & [0.810, 0.820]\\
+Simple & Alternating & 0.743 & [0.740, 0.746]\\
+Reverse & Random      & 1.006 & [0.996, 1.025]\\
+Reverse & Predictable & 0.493 & [0.491, 0.494]\\
+Reverse & Alternating & 0.573 & [0.571, 0.575]\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Incremental Effect Before Full O2}
+Table~\ref{tab:o2} reports the full-O2 profile. For the simple kernel, the
+benchmark tool confirms that baseline and transformed executables are
+byte-identical in this profile; its three intervals are therefore a
+noise-only control rather than evidence about the pass, and all three
+contain one, as expected. For the reverse kernel the executables differ,
+and the results are more informative: under random branching, the interval
+$[1.261, 1.496]$ lies entirely above one, giving a statistically
+significant $1.411\times$ improvement even after the complete O2 pipeline.
+Under predictable and alternating branching, the reverse kernel instead
+regresses to roughly half and a bit over half of baseline speed
+respectively, with both intervals entirely below one.
+
+The pattern matches a branch-prediction cost trade-off: a correctly
+predicted branch is nearly free, so an always-executed \code{select}
+sequence only pays off when the original branch is hard to predict. This
+explanation carries over from the assembly inspection done for the LLVM
+18.1.3 measurements in \S VI-B; it was not repeated for this LLVM 23.1.6
+run and remains unverified at the assembly level here.
+
+\begin{table}[t]
+\centering
+\caption{Official full-O2 profile (LLVM/Clang 23.1.6, official course
+Docker image), 21 paired trials per row.}
+\label{tab:o2}
+\small
+\begin{tabular}{llrr}
+\toprule
+Kernel & Choices & \shortstack{Median\\ratio} & \shortstack{Bootstrap 95\%\\interval}\\
+\midrule
+Simple & Random      & 1.004 & [0.998, 1.005]\\
+Simple & Predictable & 0.997 & [0.992, 1.003]\\
+Simple & Alternating & 0.999 & [0.993, 1.003]\\
+Reverse & Random      & 1.411 & [1.261, 1.496]\\
+Reverse & Predictable & 0.493 & [0.487, 0.495]\\
+Reverse & Alternating & 0.567 & [0.562, 0.569]\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Historical Local Development Results (LLVM 18.1.3)}
+For continuity with the project's development history, this section
+retains the local LLVM 18.1.3 measurements obtained during development,
+before the author had access to the official course Docker image. These
+used 11 paired trials per configuration rather than the 21 recommended by
+spec v2~\S2.3.3, and are superseded by \S V for grading purposes.
+
+\subsection{Standalone Transformation (Historical)}
+Table~\ref{tab:standalone-hist} includes all six standalone configurations.
+Random inputs improve for both kernels. All four predictable or alternating
+configurations regress, with intervals below one.
+
+\begin{table}[t]
+\centering
+\caption{Historical local standalone profile (LLVM/Clang 18.1.3, local
+WSL2 Docker), 11 paired trials per row.}
+\label{tab:standalone-hist}
+\small
+\begin{tabular}{llrr}
+\toprule
+Kernel & Choices & \shortstack{Median\\ratio} & \shortstack{Bootstrap 95\%\\interval}\\
+\midrule
+Simple & Random      & 2.695 & [2.333, 2.823]\\
+Simple & Predictable & 0.811 & [0.726, 0.846]\\
+Simple & Alternating & 0.718 & [0.700, 0.742]\\
+Reverse & Random      & 1.949 & [1.659, 2.109]\\
+Reverse & Predictable & 0.703 & [0.667, 0.788]\\
+Reverse & Alternating & 0.591 & [0.578, 0.598]\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Assembly inspection found three conditional branches in each standalone
+baseline function and two after melding. The eliminated branch controls
+data selection. Entry checking and loop control remain. Per iteration, the
+simple baseline executed nine machine instructions on the true path and
+eight on the false path, compared with eleven for the transformed loop.
+The reverse counts were ten or nine, compared with thirteen after melding.
+These counts describe the observed loop bodies and do not measure retired
+instructions or microarchitectural cost.
+
+Both baseline and transformed iterations read a choice and one selected
+64-bit array element. The transformation reduces static duplicated load
+sites while preserving that dynamic read count. The standalone baseline
+used \code{lea} for its constant multipliers 3 and 5. The transformed loop
+selects a factor and then uses \code{imul}. The random-input gains are
+consistent with avoiding difficult data-selection branches, while extra
+selection work and changed multiplication code could contribute to the
+predictable-input regressions. Without branch-miss counters, cycle counts,
+or controlled scheduling, these mechanisms remain hypotheses.
+
+\subsection{Incremental Effect Before Full O2 (Historical)}
+All six O2 intervals in Table~\ref{tab:o2-hist} contain one under LLVM
+18.1.3. These earlier results provided no clear additional runtime benefit
+from placing the prototype before O2; this is superseded for the reverse
+kernel by the statistically significant official result in \S V-B,
+obtained under LLVM 23.1.6. For simple, the assembly, object, and
+executable were byte-identical between variants, as they are again under
+the official toolchain. Reverse produced different binaries, but both
+compiled loops had already removed the data-selection branch. Each reverse
+loop body contained 13 machine instructions, with one data-selection
+\code{cmov} in the baseline and two in the transformed version.
+
+\begin{table}[t]
+\centering
+\caption{Historical local full-O2 profile (LLVM/Clang 18.1.3, local WSL2
+Docker), 11 paired trials per row. Every interval includes one.}
+\label{tab:o2-hist}
+\small
+\begin{tabular}{llrr}
+\toprule
+Kernel & Choices & \shortstack{Median\\ratio} & \shortstack{Bootstrap 95\%\\interval}\\
+\midrule
+Simple & Random      & 0.983 & [0.975, 1.022]\\
+Simple & Predictable & 0.997 & [0.977, 1.025]\\
+Simple & Alternating & 0.986 & [0.978, 1.027]\\
+Reverse & Random      & 0.977 & [0.963, 1.016]\\
+Reverse & Predictable & 0.979 & [0.927, 1.003]\\
+Reverse & Alternating & 0.984 & [0.960, 1.054]\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The executable sizes were 16,576 bytes for simple and 16,584 bytes for
+reverse, equal between variants in each profile. Whole-executable size
+includes linking and layout effects, so these measurements do not quantify
+an isolated code-size saving. Single-process compilation observations
+cannot establish a reliable compile-time overhead or speedup.
+
+\section{Limitations and Reproduction Status}
+The workloads are two related microbenchmarks with one input seed, repeated
+hot working sets, fixed array length, and simple operations. Repeating a
+fixed random choice pattern may itself affect branch prediction. Host
+activity, scheduling, and CPU frequency variation may affect timing. The
+bootstrap resamples within-run ratios and cannot account for all such
+systematic effects. The results support conclusions about the measured
+configurations, while broader workloads, multiple seeds, controlled CPU
+placement, and hardware-counter measurements remain to be evaluated.
+
+The official LLVM 23.1.6 record (both profiles, 21 trials) is stored at
+\path{experiments/official_20261204T162932745071Z/results.json}. The
+historical full-O2 record is stored at
+\path{experiments/local_20261113T080748Z/results.json}. The historical
+standalone record is stored at
+\path{experiments/local_20261113T093311Z/results.json}.
+All three records preserve the input seed, tool versions, calibration
+trials, all timed pairs, checksums, and artifact hashes. The result tables
+use their stored median paired ratios and bootstrap intervals.
+
+The project supplies a Linux build-and-test entry point. With a matching
+LLVM development installation, CMake, Ninja, and Python 3 available
+(or inside the official course Docker image), the following command builds
+the plugin, runs its tests, and measures both profiles in a fresh result
+directory.
+\begin{lstlisting}
+# official course Docker image (used for the results in SV):
+docker run --rm \
+  --mount type=bind,source="$(pwd)",target=/home/student/hw \
+  -w /home/student/hw \
+  ghcr.io/ntu-advanced-compiler/acd-hw6:2026 \
+  bash -lc "LLVM_CONFIG=llvm-config BUILD_DIR=build-official \
+            bash run.sh --benchmark --trials 21"
+
+# local toolchain (used for the historical results in SVI):
+LLVM_CONFIG=llvm-config-18 bash run.sh --benchmark --trials 21
+\end{lstlisting}
+
+All measurements and tests in \S V were run inside the official HW6 v2
+course Docker image in place of \code{ws1}, with the environment captured
+in Fig.~\ref{fig:env} per spec v2~\S2.4.1.
+
+\begin{thebibliography}{2}
+\bibitem{merit}
+Y. Li, S. R. Sharma, C. Saumya, A. R. Butt, and K. Sundararajah,
+``Eliminate Branches by Melding IR Instructions,'' in
+\emph{40th European Conference on Object-Oriented Programming (ECOOP)},
+2026, doi\ 10.4230/LIPIcs.ECOOP.2026.18.
+
+\bibitem{langref}
+LLVM Project, ``LLVM Language Reference Manual,'' LLVM 18.1.8
+documentation. [Online]. Available
+\url{https://releases.llvm.org/18.1.8/docs/LangRef.html}.
+Accessed 13 November 2026.
+\end{thebibliography}
+\end{document}

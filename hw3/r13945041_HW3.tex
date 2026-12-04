@@ -1,0 +1,262 @@
+% !TeX program = xelatex
+% Compile with XeLaTeX. On Overleaf, select XeLaTeX as the compiler.
+% No external figures, bibliography files, or downloaded assets are required.
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.05cm,top=1.8cm,bottom=2.0cm]{geometry}
+\usepackage{fontspec}
+\usepackage{xeCJK}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\IfFontExistsTF{Times New Roman}
+  {\setmainfont{Times New Roman}}
+  {\setmainfont{TeX Gyre Termes}}
+\setmonofont{Latin Modern Mono}
+\IfFontExistsTF{PMingLiU}{%
+  \setCJKmainfont[AutoFakeBold=2]{PMingLiU}
+  \setCJKsansfont{Microsoft JhengHei}
+  \setCJKmonofont{PMingLiU}
+}{%
+  \setCJKmainfont[BoldFont=FandolSong-Bold]{FandolSong-Regular}
+  \setCJKsansfont[BoldFont=FandolHei-Bold]{FandolHei-Regular}
+  \setCJKmonofont{FandolSong-Regular}
+}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4.5pt}
+\linespread{1.12}
+\setlength{\abovedisplayskip}{6pt}
+\setlength{\belowdisplayskip}{6pt}
+\setlength{\abovedisplayshortskip}{3pt}
+\setlength{\belowdisplayshortskip}{3pt}
+\setlength{\jot}{3pt}
+\titleformat{\section}{\large\bfseries\sffamily}{}{0pt}{}
+\titleformat{\subsection}{\normalsize\bfseries\sffamily}{}{0pt}{}
+\titlespacing*{\section}{0pt}{9pt}{5pt}
+\titlespacing*{\subsection}{0pt}{7pt}{3pt}
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0pt}
+\fancyfoot[C]{\small r13945041\quad|\quad\thepage}
+\setlength{\footskip}{24pt}
+\newcommand{\Sone}{S_1}
+\newcommand{\Stwo}{S_2}
+\newcommand{\Z}{\mathbb{Z}}
+\begin{document}
+
+{\LARGE\bfseries HW3 Affine Partitioning}\par
+\vspace{3pt}
+{\normalsize Advanced Compiler Design\hfill 學號：r13945041}\par
+\vspace{5pt}
+
+\section*{題目與分析假設}
+考慮以下程式。索引上下界均包含端點，原始執行順序是先遞增 $j$，
+再遞增 $i$，每個迭代內依序執行 $S_1$ 與 $S_2$。
+\begin{quote}\small
+\begin{verbatim}
+for j = 1 to n
+    for i = 1 to n
+        A[i,j] = A[i,j] + B[i-1,j];    // S1
+        B[i,j] = A[i,j-1] * B[i,j];    // S2
+\end{verbatim}
+\end{quote}
+假設 $n\geq1$、$A$ 與 $B$ 不共用儲存位置，且所有被讀取的初值均已定義，
+包含邊界 $B[0,j]$ 與 $A[i,0]$。以 $S_s(i,j)$ 表示 statement $s$ 在原始迭代
+$(i,j)$ 的 instance，兩個 statement 的迭代域均為
+\[
+ D=\{(i,j)\in\Z^2\mid 1\leq i\leq n,\ 1\leq j\leq n\}.
+\]
+
+\section*{(a) 平行化可行性與完整相依分析}
+\textbf{答案是可以。}可以分別對 $S_1$ 與 $S_2$ 做 affine partitioning，
+將有相依的 instances 放入同一個 partition，使不同 partition 獨立執行。
+但原始的完整 $(i,j)$ 迭代並非互相獨立，不能直接任意平行執行。
+
+\subsection*{經由陣列 B 的 flow dependence}
+$S_1(i,j)$ 讀取 $B[i-1,j]$。當 $i\geq2$ 時，該值由同一個 $j$、
+前一個 $i$ 的 $S_2(i-1,j)$ 寫入，因此
+\begin{equation}
+ S_2(i-1,j)\longrightarrow S_1(i,j),\qquad
+ 2\leq i\leq n,\quad1\leq j\leq n. \label{depB}
+\end{equation}
+這是由內層 $i$ 迴圈攜帶的相依。當 $i=1$ 時，$B[0,j]$ 是已初始化的邊界值，
+不存在迴圈內的 producer。
+
+\subsection*{經由陣列 A 的 flow dependence}
+$S_2(i,j)$ 讀取 $A[i,j-1]$。當 $j\geq2$ 時，該值由前一個外層迭代中的
+$S_1(i,j-1)$ 寫入，因此
+\begin{equation}
+ S_1(i,j-1)\longrightarrow S_2(i,j),\qquad
+ 1\leq i\leq n,\quad2\leq j\leq n. \label{depA}
+\end{equation}
+這是由外層 $j$ 迴圈攜帶的相依。當 $j=1$ 時，讀取的是邊界值 $A[i,0]$。
+
+\subsection*{其他讀寫不會增加跨迭代相依}
+每個 $A[i,j]$ 只由 $S_1(i,j)$ 寫入一次；它先在該 statement 內讀取舊值，
+更新後才可能被 $S_2(i,j+1)$ 讀取。每個 $B[i,j]$ 只由 $S_2(i,j)$ 寫入一次；
+它也先在該 statement 內讀取舊值，更新後才可能被 $S_1(i+1,j)$ 讀取。
+故沒有跨迭代的 output dependence，也沒有額外的跨迭代 anti-dependence。
+保留各 statement 內部的讀後寫行為，並保留式 \eqref{depB}、\eqref{depA}，
+即可維持本題的資料相依。
+
+\newpage
+\section*{(b) 由相依限制求出 affine partition}
+\subsection*{建立分割函數}
+令 $\pi_1$、$\pi_2$ 將兩個 statement 的 instance 映射至整數 partition 編號：
+\begin{align}
+ \pi_1(i,j)&=a_1i+b_1j+c_1,\label{general1}\\
+ \pi_2(i,j)&=a_2i+b_2j+c_2.\label{general2}
+\end{align}
+為了得到 communication-free partitioning，要求每一條相依的 producer 與 consumer
+位於同一個 partition。以下求一組對一般 $n$ 均適用的整數係數。
+
+\subsection*{由 B 相依得到的限制}
+將式 \eqref{depB} 的兩端映射到同一個 partition：
+\begin{align*}
+ \pi_2(i-1,j)&=\pi_1(i,j),\\
+ a_2(i-1)+b_2j+c_2&=a_1i+b_1j+c_1,\\
+ a_2i+b_2j+(c_2-a_2)&=a_1i+b_1j+c_1.
+\end{align*}
+比較 $i$、$j$ 與常數項的係數，可用下列限制使等式在相依域上成立：
+\begin{equation}
+ a_1=a_2,\qquad b_1=b_2,\qquad c_2-c_1=a_2.\label{constraintB}
+\end{equation}
+
+\subsection*{由 A 相依得到的限制}
+同理，由式 \eqref{depA} 得到
+\begin{align*}
+ \pi_1(i,j-1)&=\pi_2(i,j),\\
+ a_1i+b_1(j-1)+c_1&=a_2i+b_2j+c_2,\\
+ a_1i+b_1j+(c_1-b_1)&=a_2i+b_2j+c_2,
+\end{align*}
+因此可設
+\begin{equation}
+ a_1=a_2,\qquad b_1=b_2,\qquad c_2-c_1=-b_1.\label{constraintA}
+\end{equation}
+
+\subsection*{合併限制並選擇非平凡解}
+令 $a_1=a_2=a$、$b_1=b_2=b$、$c_1=c$。合併
+\eqref{constraintB} 與 \eqref{constraintA}，得到
+\[
+ a=-b,\qquad c_2=c+a.
+\]
+所以滿足這組係數限制的分割函數為
+\[
+ \pi_1(i,j)=a(i-j)+c,\qquad
+ \pi_2(i,j)=a(i-j+1)+c.
+\]
+若 $a=0$，所有 instances 都分到同一個 partition。取 $a=1$、$c=0$，得到
+\begin{equation}
+ \boxed{\pi_1(i,j)=i-j,\qquad\pi_2(i,j)=i-j+1.}\label{partition}
+\end{equation}
+兩個 statement 使用相同的線性部分 $[1,-1]$，但常數項相差 $1$。
+其線性部分的秩為 $1$，提供一個可平行的空間維度。
+當 $n=1$ 時雖然沒有跨迭代相依，此解仍可使用，兩個 statements 分別位於 $p=0$ 與 $p=1$。
+
+\newpage
+\section*{由分割函數產生平行程式}
+\subsection*{反解原始索引與分割範圍}
+固定 partition $p$，保留 $j$ 作為 partition 內的迭代變數，由 \eqref{partition} 得到
+\[
+ S_1:\ i=j+p,\qquad S_2:\ i=j+p-1.
+\]
+$S_1$ 的 $p$ 範圍為 $1-n\leq p\leq n-1$，$S_2$ 的範圍為 $2-n\leq p\leq n$。
+兩者聯集為
+\[
+ 1-n\leq p\leq n,
+\]
+共有 $2n$ 個非空的邏輯 partition。若需要非負的工作編號，可以使用 $p+n-1$。
+
+\subsection*{決定 partition 內的執行順序}
+在固定的 $(p,j)$ 中，若兩個 instances 都合法，
+$S_2(j+p-1,j)$ 產生的 $B[j+p-1,j]$ 正是 $S_1(j+p,j)$ 需要的值，
+所以必須先做 $S_2$，再做 $S_1$。
+此外，$S_2(j+p-1,j)$ 使用的 $A[j+p-1,j-1]$，若不是邊界初值，
+就是前一個 $j$ 中的 $S_1$ 所產生，因此 $j$ 必須遞增。
+可選擇以下時間函數表達這個順序：
+\begin{equation}
+ \theta_2(i,j)=2j-1,\qquad \theta_1(i,j)=2j.\label{time}
+\end{equation}
+
+\subsection*{推導掃描邊界與條件判斷}
+將反解後的 $i$ 代入原始域 $1\leq i,j\leq n$：
+\begin{align*}
+ S_1:&\quad \max(1,1-p)\leq j\leq\min(n,n-p),\\
+ S_2:&\quad \max(1,2-p)\leq j\leq\min(n,n-p+1).
+\end{align*}
+使用涵蓋兩個域的共同掃描範圍，並以條件判斷保留各自的合法索引，可得到
+以下 affine-partitioned code。所有範圍均包含上下界；若下界大於上界，迴圈不執行。
+
+\begin{quote}\small
+\begin{verbatim}
+parallel for p = 1-n to n
+    for j = max(1, 1-p) to min(n, n-p+1)
+        i = j+p-1
+        if 1 <= i and i <= n
+            B[i,j] = A[i,j-1] * B[i,j];    // S2(i,j)
+
+        i = j+p
+        if 1 <= i and i <= n
+            A[i,j] = A[i,j] + B[i-1,j];    // S1(i,j)
+\end{verbatim}
+\end{quote}
+$p$、$j$、$i$ 都是各平行工作私有的索引。外層 $p$ 可以平行執行，內層 $j$ 必須依序執行。
+此處的 $S_2$ 與 $S_1$ 使用不同的原始 $i$，因此是重新組合 instances，
+不是在同一個原始迭代內直接交換兩行敘述。
+
+\newpage
+\section*{正確性證明與分割範例}
+\subsection*{所有原始工作恰好執行一次}
+任意合法 $S_1(i,j)$ 唯一對應到 $p=i-j$，而反解 $i=j+p$ 會還原該 instance；
+任意合法 $S_2(i,j)$ 唯一對應到 $p=i-j+1$，反解 $i=j+p-1$ 也會還原原索引。
+上述掃描範圍涵蓋這些 $j$，條件判斷則排除所有域外的 instances。
+所以轉換後不會遺漏或重複工作，也不會新增域外讀寫。
+
+\subsection*{每條相依均保留在同一 partition 內且時間遞增}
+對 $B$ 相依，由式 \eqref{partition} 與 \eqref{time} 可得
+\begin{align*}
+ \pi_2(i-1,j)&=(i-1)-j+1=i-j=\pi_1(i,j),\\
+ \theta_2(i-1,j)&=2j-1<2j=\theta_1(i,j).
+\end{align*}
+對 $A$ 相依，同樣有
+\begin{align*}
+ \pi_1(i,j-1)&=i-(j-1)=i-j+1=\pi_2(i,j),\\
+ \theta_1(i,j-1)&=2j-2<2j-1=\theta_2(i,j).
+\end{align*}
+因此，每個相依的 producer 與 consumer 都在同一個 partition 中，且 producer 先執行。
+初值、邊界值與各 statement 內部運算均不變，沒有其他跨迭代的讀寫衝突，
+故轉換前後的最終 $A$ 與 $B$ 相同。不同 partition 可以獨立執行，
+不需交換迴圈內產生的中間結果，也不需逐步同步；結束時仍需等待所有工作完成。
+
+\subsection*{以 n 等於 3 為例}
+表內使用原始 $(i,j)$ 索引。不同列可以平行執行，同一列依箭頭順序執行。
+\begin{center}
+\renewcommand{\arraystretch}{1.35}
+\begin{tabular}{c l}
+\toprule
+$p$ & 同一 partition 內的執行順序\\
+\midrule
+$-2$ & $S_1(1,3)$\\
+$-1$ & $S_1(1,2)\to S_2(1,3)\to S_1(2,3)$\\
+$0$ & $S_1(1,1)\to S_2(1,2)\to S_1(2,2)\to S_2(2,3)\to S_1(3,3)$\\
+$1$ & $S_2(1,1)\to S_1(2,1)\to S_2(2,2)\to S_1(3,2)\to S_2(3,3)$\\
+$2$ & $S_2(2,1)\to S_1(3,1)\to S_2(3,2)$\\
+$3$ & $S_2(3,1)$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection*{原始迭代與分割後工作的區別}
+若強制讓同一原始 $(i,j)$ 的 $S_1$ 與 $S_2$ 共用同一個分配函數
+$g(i,j)=ai+bj+c$，則兩種相依分別要求
+\[
+ g(i-1,j)=g(i,j)\Rightarrow a=0,\qquad
+ g(i,j-1)=g(i,j)\Rightarrow b=0.
+\]
+因此對一般 $n\geq2$，這種限制只能得到常數分配，無法產生多個獨立工作。
+本題透過兩個不同的 statement-level affine 函數解除此限制，得到一維
+communication-free parallelism。$2n$ 是邏輯 partition 數，並非必須具有 $2n$ 個實體核心；
+核心較少時，可以讓每個核心依序負責多個 partition。
+
+\end{document}

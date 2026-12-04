@@ -1,0 +1,15 @@
+# build artifacts
+build/
+build-ninja/
+build-official/
+out/
+*.o
+*.obj
+
+# python
+__pycache__/
+*.pyc
+
+# editor/OS
+.DS_Store
+Thumbs.db

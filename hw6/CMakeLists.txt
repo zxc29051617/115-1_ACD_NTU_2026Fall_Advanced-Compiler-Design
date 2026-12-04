@@ -1,0 +1,16 @@
+cmake_minimum_required(VERSION 3.20)
+project(HW6Merit LANGUAGES C CXX)
+
+find_package(LLVM REQUIRED CONFIG)
+if(LLVM_PACKAGE_VERSION VERSION_LESS 17)
+  message(FATAL_ERROR "HW6Merit requires LLVM 17 or newer (opaque-pointer IR).")
+endif()
+message(STATUS "Using LLVM ${LLVM_PACKAGE_VERSION} from ${LLVM_DIR}")
+list(APPEND CMAKE_MODULE_PATH "${LLVM_CMAKE_DIR}")
+include(AddLLVM)
+
+add_llvm_pass_plugin(MeritPass src/MeritPass.cpp)
+target_include_directories(MeritPass SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS})
+separate_arguments(LLVM_DEFINITIONS_LIST NATIVE_COMMAND "${LLVM_DEFINITIONS}")
+target_compile_options(MeritPass PRIVATE ${LLVM_DEFINITIONS_LIST})
+target_compile_features(MeritPass PRIVATE cxx_std_17)

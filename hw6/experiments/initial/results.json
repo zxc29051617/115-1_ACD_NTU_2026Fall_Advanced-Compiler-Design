@@ -1,0 +1,611 @@
+{
+  "status": "completed",
+  "timestamp_utc": "2026-11-13T07:52:41.894571+00:00",
+  "hostname": "38a2699b92bf",
+  "platform": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+  "processor": "x86_64",
+  "ws1_status": "Verify the recorded hostname against your ws1 login host",
+  "settings": {
+    "trials": 11,
+    "length": 65536,
+    "repeats": 500
+  },
+  "timing_scope": "C CLOCK_MONOTONIC around repeated calls to the hot-loop kernel",
+  "baseline_pipeline": "default<O2>",
+  "merit_pipeline": "function(merit),default<O2>",
+  "codegen": "clang -O2 -Xclang -disable-llvm-passes",
+  "input_seed": "0x123456789abcdef",
+  "benchmarks": {
+    "random": {
+      "raw_pairs": [
+        {
+          "trial": 0,
+          "execution_order": [
+            "merit",
+            "baseline"
+          ],
+          "merit": {
+            "seconds": 0.01486096,
+            "checksum": "2376540918638326344"
+          },
+          "baseline": {
+            "seconds": 0.015160964,
+            "checksum": "2376540918638326344"
+          },
+          "speedup": 1.0201873903166419
+        },
+        {
+          "trial": 1,
+          "execution_order": [
+            "baseline",
+            "merit"
+          ],
+          "baseline": {
+            "seconds": 0.015414,
+            "checksum": "2376540918638326344"
+          },
+          "merit": {
+            "seconds": 0.015293458,
+            "checksum": "2376540918638326344"
+          },
+          "speedup": 1.0078819322614938
+        },
+        {
+          "trial": 2,
+          "execution_order": [
+            "baseline",
+            "merit"
+          ],
+          "baseline": {
+            "seconds": 0.015660264,
+            "checksum": "2376540918638326344"
+          },
+          "merit": {
+            "seconds": 0.017227304,
+            "checksum": "2376540918638326344"
+          },
+          "speedup": 0.9090374210613571
+        },
+        {
+          "trial": 3,
+          "execution_order": [
+            "merit",
+            "baseline"
+          ],
+          "merit": {
+            "seconds": 0.016753801,
+            "checksum": "2376540918638326344"
+          },
+          "baseline": {
+            "seconds": 0.015251651,
+            "checksum": "2376540918638326344"
+          },
+          "speedup": 0.9103397491709494
+        },
+        {
+          "trial": 4,
+          "execution_order": [
+            "merit",
+            "baseline"
+          ],
+          "merit": {
+            "seconds": 0.014939205,
+            "checksum": "2376540918638326344"
+          },
+          "baseline": {
+            "seconds": 0.015246892,
+            "checksum": "2376540918638326344"
+          },
+          "speedup": 1.0205959420196724
+        },
+        {
+          "trial": 5,
+          "execution_order": [
+            "merit",
+            "baseline"
+          ],
+          "merit": {
+            "seconds": 0.01511543,
+            "checksum": "2376540918638326344"
+          },
+          "baseline": {
+            "seconds": 0.015074934,
+            "checksum": "2376540918638326344"
+          },
+          "speedup": 0.9973208833622332
+        },
+        {
+          "trial": 6,
+          "execution_order": [
+            "baseline",
+            "merit"
+          ],
+          "baseline": {
+            "seconds": 0.015611144,
+            "checksum": "2376540918638326344"
+          },
+          "merit": {
+            "seconds": 0.015036344,
+            "checksum": "2376540918638326344"
+          },
+          "speedup": 1.0382273776125366
+        },
+        {
+          "trial": 7,
+          "execution_order": [
+            "baseline",
+            "merit"
+          ],
+          "baseline": {
+            "seconds": 0.015151897,
+            "checksum": "2376540918638326344"
+          },
+          "merit": {
+            "seconds": 0.015163979,
+            "checksum": "2376540918638326344"
+          },
+          "speedup": 0.9992032434231147
+        },
+        {
+          "trial": 8,
+          "execution_order": [
+            "baseline",
+            "merit"
+          ],
+          "baseline": {
+            "seconds": 0.01487726,
+            "checksum": "2376540918638326344"
+          },
+          "merit": {
+            "seconds": 0.014884644,
+            "checksum": "2376540918638326344"
+          },
+          "speedup": 0.999503918266369
+        },
+        {
+          "trial": 9,
+          "execution_order": [
+            "merit",
+            "baseline"
+          ],
+          "merit": {
+            "seconds": 0.015022999,
+            "checksum": "2376540918638326344"
+          },
+          "baseline": {
+            "seconds": 0.015479942,
+            "checksum": "2376540918638326344"
+          },
+          "speedup": 1.0304162304743547
+        },
+        {
+          "trial": 10,
+          "execution_order": [
+            "baseline",
+            "merit"
+          ],
+          "baseline": {
+            "seconds": 0.015283369,
+            "checksum": "2376540918638326344"
+          },
+          "merit": {
+            "seconds": 0.014993311,
+            "checksum": "2376540918638326344"
+          },
+          "speedup": 1.0193458269490974
+        }
+      ],
+      "median_baseline_seconds": 0.015251651,
+      "median_merit_seconds": 0.015036344,
+      "median_paired_speedup": 1.0078819322614938,
+      "paired_speedup_bootstrap_95pct_interval": [
+        0.9973208833622332,
+        1.0205959420196724
+      ],
+      "interval_method": "10000 resamples of paired ratios, percentile interval for median"
+    },
+    "predictable": {
+      "raw_pairs": [
+        {
+          "trial": 0,
+          "execution_order": [
+            "baseline",
+            "merit"
+          ],
+          "baseline": {
+            "seconds": 0.013758938,
+            "checksum": "12616687117347215872"
+          },
+          "merit": {
+            "seconds": 0.015394335,
+            "checksum": "12616687117347215872"
+          },
+          "speedup": 0.8937663107890013
+        },
+        {
+          "trial": 1,
+          "execution_order": [
+            "merit",
+            "baseline"
+          ],
+          "merit": {
+            "seconds": 0.014965751,
+            "checksum": "12616687117347215872"
+          },
+          "baseline": {
+            "seconds": 0.015062501,
+            "checksum": "12616687117347215872"
+          },
+          "speedup": 1.0064647607727806
+        },
+        {
+          "trial": 2,
+          "execution_order": [
+            "baseline",
+            "merit"
+          ],
+          "baseline": {
+            "seconds": 0.013955497,
+            "checksum": "12616687117347215872"
+          },
+          "merit": {
+            "seconds": 0.017199033,
+            "checksum": "12616687117347215872"
+          },
+          "speedup": 0.81141172297303
+        },
+        {
+          "trial": 3,
+          "execution_order": [
+            "merit",
+            "baseline"
+          ],
+          "merit": {
+            "seconds": 0.014881298,
+            "checksum": "12616687117347215872"
+          },
+          "baseline": {
+            "seconds": 0.014924727,
+            "checksum": "12616687117347215872"
+          },
+          "speedup": 1.0029183610193144
+        },
+        {
+          "trial": 4,
+          "execution_order": [
+            "merit",
+            "baseline"
+          ],
+          "merit": {
+            "seconds": 0.014353177,
+            "checksum": "12616687117347215872"
+          },
+          "baseline": {
+            "seconds": 0.013789523,
+            "checksum": "12616687117347215872"
+          },
+          "speedup": 0.9607296698145644
+        },
+        {
+          "trial": 5,
+          "execution_order": [
+            "baseline",
+            "merit"
+          ],
+          "baseline": {
+            "seconds": 0.013604852,
+            "checksum": "12616687117347215872"
+          },
+          "merit": {
+            "seconds": 0.013882307,
+            "checksum": "12616687117347215872"
+          },
+          "speedup": 0.9800137686048869
+        },
+        {
+          "trial": 6,
+          "execution_order": [
+            "merit",
+            "baseline"
+          ],
+          "merit": {
+            "seconds": 0.016704372,
+            "checksum": "12616687117347215872"
+          },
+          "baseline": {
+            "seconds": 0.020723158,
+            "checksum": "12616687117347215872"
+          },
+          "speedup": 1.240582884528673
+        },
+        {
+          "trial": 7,
+          "execution_order": [
+            "baseline",
+            "merit"
+          ],
+          "baseline": {
+            "seconds": 0.020376891,
+            "checksum": "12616687117347215872"
+          },
+          "merit": {
+            "seconds": 0.018792647,
+            "checksum": "12616687117347215872"
+          },
+          "speedup": 1.0843012695337704
+        },
+        {
+          "trial": 8,
+          "execution_order": [
+            "baseline",
+            "merit"
+          ],
+          "baseline": {
+            "seconds": 0.015814494,
+            "checksum": "12616687117347215872"
+          },
+          "merit": {
+            "seconds": 0.015788712,
+            "checksum": "12616687117347215872"
+          },
+          "speedup": 1.0016329387729663
+        },
+        {
+          "trial": 9,
+          "execution_order": [
+            "merit",
+            "baseline"
+          ],
+          "merit": {
+            "seconds": 0.015634724,
+            "checksum": "12616687117347215872"
+          },
+          "baseline": {
+            "seconds": 0.015971208,
+            "checksum": "12616687117347215872"
+          },
+          "speedup": 1.02152158234453
+        },
+        {
+          "trial": 10,
+          "execution_order": [
+            "baseline",
+            "merit"
+          ],
+          "baseline": {
+            "seconds": 0.019775099,
+            "checksum": "12616687117347215872"
+          },
+          "merit": {
+            "seconds": 0.02567644,
+            "checksum": "12616687117347215872"
+          },
+          "speedup": 0.7701651397156305
+        }
+      ],
+      "median_baseline_seconds": 0.015062501,
+      "median_merit_seconds": 0.015634724,
+      "median_paired_speedup": 1.0016329387729663,
+      "paired_speedup_bootstrap_95pct_interval": [
+        0.8937663107890013,
+        1.02152158234453
+      ],
+      "interval_method": "10000 resamples of paired ratios, percentile interval for median"
+    },
+    "alternating": {
+      "raw_pairs": [
+        {
+          "trial": 0,
+          "execution_order": [
+            "baseline",
+            "merit"
+          ],
+          "baseline": {
+            "seconds": 0.026074322,
+            "checksum": "11439921086312489008"
+          },
+          "merit": {
+            "seconds": 0.021714973,
+            "checksum": "11439921086312489008"
+          },
+          "speedup": 1.2007531393200443
+        },
+        {
+          "trial": 1,
+          "execution_order": [
+            "baseline",
+            "merit"
+          ],
+          "baseline": {
+            "seconds": 0.025780716,
+            "checksum": "11439921086312489008"
+          },
+          "merit": {
+            "seconds": 0.020064547,
+            "checksum": "11439921086312489008"
+          },
+          "speedup": 1.2848890134424664
+        },
+        {
+          "trial": 2,
+          "execution_order": [
+            "baseline",
+            "merit"
+          ],
+          "baseline": {
+            "seconds": 0.016581747,
+            "checksum": "11439921086312489008"
+          },
+          "merit": {
+            "seconds": 0.022087933,
+            "checksum": "11439921086312489008"
+          },
+          "speedup": 0.7507151982034715
+        },
+        {
+          "trial": 3,
+          "execution_order": [
+            "merit",
+            "baseline"
+          ],
+          "merit": {
+            "seconds": 0.021419153,
+            "checksum": "11439921086312489008"
+          },
+          "baseline": {
+            "seconds": 0.017621082,
+            "checksum": "11439921086312489008"
+          },
+          "speedup": 0.8226787492483947
+        },
+        {
+          "trial": 4,
+          "execution_order": [
+            "merit",
+            "baseline"
+          ],
+          "merit": {
+            "seconds": 0.01642332,
+            "checksum": "11439921086312489008"
+          },
+          "baseline": {
+            "seconds": 0.015880129,
+            "checksum": "11439921086312489008"
+          },
+          "speedup": 0.966925627704995
+        },
+        {
+          "trial": 5,
+          "execution_order": [
+            "baseline",
+            "merit"
+          ],
+          "baseline": {
+            "seconds": 0.01651566,
+            "checksum": "11439921086312489008"
+          },
+          "merit": {
+            "seconds": 0.022224334,
+            "checksum": "11439921086312489008"
+          },
+          "speedup": 0.7431340799683808
+        },
+        {
+          "trial": 6,
+          "execution_order": [
+            "merit",
+            "baseline"
+          ],
+          "merit": {
+            "seconds": 0.023430685,
+            "checksum": "11439921086312489008"
+          },
+          "baseline": {
+            "seconds": 0.024235717,
+            "checksum": "11439921086312489008"
+          },
+          "speedup": 1.034358022396699
+        },
+        {
+          "trial": 7,
+          "execution_order": [
+            "merit",
+            "baseline"
+          ],
+          "merit": {
+            "seconds": 0.022977971,
+            "checksum": "11439921086312489008"
+          },
+          "baseline": {
+            "seconds": 0.01920397,
+            "checksum": "11439921086312489008"
+          },
+          "speedup": 0.8357556896559754
+        },
+        {
+          "trial": 8,
+          "execution_order": [
+            "merit",
+            "baseline"
+          ],
+          "merit": {
+            "seconds": 0.025434461,
+            "checksum": "11439921086312489008"
+          },
+          "baseline": {
+            "seconds": 0.026365613,
+            "checksum": "11439921086312489008"
+          },
+          "speedup": 1.0366098577831078
+        },
+        {
+          "trial": 9,
+          "execution_order": [
+            "baseline",
+            "merit"
+          ],
+          "baseline": {
+            "seconds": 0.022748043,
+            "checksum": "11439921086312489008"
+          },
+          "merit": {
+            "seconds": 0.015320789,
+            "checksum": "11439921086312489008"
+          },
+          "speedup": 1.4847827354061205
+        },
+        {
+          "trial": 10,
+          "execution_order": [
+            "baseline",
+            "merit"
+          ],
+          "baseline": {
+            "seconds": 0.015344332,
+            "checksum": "11439921086312489008"
+          },
+          "merit": {
+            "seconds": 0.017029776,
+            "checksum": "11439921086312489008"
+          },
+          "speedup": 0.9010295848870825
+        }
+      ],
+      "median_baseline_seconds": 0.01920397,
+      "median_merit_seconds": 0.021714973,
+      "median_paired_speedup": 0.966925627704995,
+      "paired_speedup_bootstrap_95pct_interval": [
+        0.8226787492483947,
+        1.2007531393200443
+      ],
+      "interval_method": "10000 resamples of paired ratios, percentile interval for median"
+    }
+  },
+  "compile_process_seconds": {
+    "baseline": {
+      "opt": 0.02931239200552227,
+      "clang_codegen": 0.043633583998598624,
+      "compile_harness_and_link": 0.13749550100328634,
+      "note": "Single process observation including startup; descriptive only"
+    },
+    "merit": {
+      "opt": 0.031967661998351105,
+      "clang_codegen": 0.0401783869965584,
+      "compile_harness_and_link": 0.12719373100117082,
+      "note": "Single process observation including startup; descriptive only"
+    }
+  },
+  "binary_bytes": {
+    "baseline": 16576,
+    "merit": 16576
+  },
+  "plugin_sha256": "4205e828a5cb00df269012a6800eed1b98fc0ce35d8a1b799cfb95eb93e36d40",
+  "kernel_sha256": "d2a8d20e5e533412acd3df58001f885faf975f7c58a67178f752c89cfb37e868",
+  "opt_version": "Ubuntu LLVM version 18.1.3\n  Optimized build.\n  Default target: x86_64-pc-linux-gnu\n  Host CPU: znver4",
+  "clang_version": "Ubuntu clang version 18.1.3 (1ubuntu1)\nTarget: x86_64-pc-linux-gnu\nThread model: posix\nInstalledDir: /usr/lib/llvm-18/bin",
+  "cpu_model": "AMD Ryzen 9 7940H w/ Radeon 780M Graphics",
+  "kernel_conditional_branches": {
+    "before": 3,
+    "after_merit": 2
+  }
+}
