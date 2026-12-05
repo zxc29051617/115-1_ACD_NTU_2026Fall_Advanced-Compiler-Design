@@ -1,6 +1,6 @@
 # NTU Advanced Compiler Design 2026 Fall
 
-這個 repository 收錄臺大 115-1 高等編譯器（廖世偉老師、Jserv 老師合開，CSIE 5054）課程的六次作業。
+這個 repository 收錄臺大 115-1 高等編譯器設計（廖世偉老師、Jserv 老師合開，CSIE 5054）課程的六次作業。
 
 HW1–HW5 延續課程的 [Bril](https://capra.cs.cornell.edu/bril/) intermediate language 與工具鏈，依序做 Local Value Numbering、SSA construction、SSA to LLVM IR 等編譯器前端/中端技術；HW6 是獨立的 LLVM pass 作業，自己從零寫一個新的 optimization pass，把結構對稱的 diamond branch 合併成以 `select` 為主的直線程式碼，並在官方課程 Docker 環境中做正確性測試與統計化的效能評估。
 
